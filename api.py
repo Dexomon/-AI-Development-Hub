@@ -63,6 +63,9 @@ def handler_for(hub):
                 if self.path=='/codex/prepare': return self.reply(200,prepare_codex_task(d['repo'],d['ref'],d['objective']))
                 if self.path=='/dispatch': return self.reply(200,prepare_dispatch(hub.continuity(d['agent'])))
                 if self.path=='/continuity': return self.reply(200,hub.continuity(d['agent']))
+                if self.path=='/tasks/dependency':
+                    hub.add_dependency(d['task'],d['prerequisite'])
+                    return self.reply(200,{'status':'saved'})
                 if self.path=='/tasks/status':
                     hub.set_task_status(d['id'],d['status'])
                     return self.reply(200,{'status':'saved'})
