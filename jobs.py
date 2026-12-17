@@ -19,6 +19,8 @@ class Jobs:
             db.execute('BEGIN IMMEDIATE')
             if not db.execute("SELECT id FROM tasks WHERE id=? AND status='pending'",(task,)).fetchone():
                 raise ValueError('Task must be pending')
+            if db.execute("SELECT 1 FROM task_dependencies d JOIN tasks p ON p.id=d.prerequisite WHERE d.task=? AND p.status!='done'",(task,)).fetchone():
+                raise ValueError('Unfinished prerequisite')
             if not db.execute('SELECT id FROM devices WHERE id=? AND revoked=0',(device,)).fetchone():
                 raise ValueError('Unknown or revoked device')
             if db.execute("SELECT id FROM local_jobs WHERE task=? AND status='proposed'",(task,)).fetchone():
