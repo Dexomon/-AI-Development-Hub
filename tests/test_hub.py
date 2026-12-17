@@ -16,3 +16,13 @@ class TestHub(unittest.TestCase):
         self.assertGreater(self.h.add_task(self.a,'test'),0)
     def test_invalid(self):
         with self.assertRaises(ValueError): self.h.renew(999)
+    def test_import(self):
+        a=self.h.add_agent('B','ChatGPT','old',8)
+        self.h.link_session(a,8,'https://chatgpt.com/c/example')
+        self.h.update_context(a,'new')
+        result=self.h.renew(a)
+        self.assertEqual(result['number'],9)
+        self.assertEqual(result['context'],'new')
+    def test_invalid_link(self):
+        for url in ['javascript:alert(1)','https://chatgpt.com.example.org/c/a','https://claude.ai/chat/a']:
+            with self.assertRaises(ValueError): self.h.link_session(self.a,1,url)
