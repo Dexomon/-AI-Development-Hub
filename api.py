@@ -2,6 +2,7 @@ import json, sqlite3
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from hub import Hub
+from providers import capabilities, prepare_dispatch
 
 def handler_for(hub):
     class Handler(BaseHTTPRequestHandler):
@@ -21,6 +22,7 @@ def handler_for(hub):
                 self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'")
                 self.end_headers()
                 return self.wfile.write(body)
+            if self.path=='/providers': return self.reply(200,capabilities())
             if self.path=='/health': return self.reply(200,{'status':'ok'})
             queries={'/messages':'SELECT messages.*,s.name AS sender_name,r.name AS recipient_name FROM messages JOIN agents s ON s.id=sender JOIN agents r ON r.id=recipient ORDER BY messages.id DESC','/projects':'SELECT * FROM projects','/agents':'SELECT id,name,provider,project FROM agents','/sessions':'SELECT sessions.*,agents.name FROM sessions JOIN agents ON agents.id=sessions.agent ORDER BY agent,number DESC','/tasks':'SELECT * FROM tasks'}
             if self.path in queries:
@@ -47,6 +49,7 @@ def handler_for(hub):
                     hub.update_context(d['agent'],d['context'])
                     return self.reply(200,{'status':'saved'})
                 if self.path=='/messages': return self.reply(201,{'id':hub.send_message(d['sender'],d['recipient'],d['body'])})
+                if self.path=='/dispatch': return self.reply(200,prepare_dispatch(hub.continuity(d['agent'])))
                 if self.path=='/continuity': return self.reply(200,hub.continuity(d['agent']))
                 if self.path=='/tasks/status':
                     hub.set_task_status(d['id'],d['status'])
