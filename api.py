@@ -46,7 +46,11 @@ def handler_for(hub):
                 if self.path=='/agents/context':
                     hub.update_context(d['agent'],d['context'])
                     return self.reply(200,{'status':'saved'})
-                if self.path=='/tasks': return self.reply(201,{'id':hub.add_task(d['agent'],d['description'])})
+                if self.path=='/continuity': return self.reply(200,hub.continuity(d['agent']))
+                if self.path=='/tasks/status':
+                    hub.set_task_status(d['id'],d['status'])
+                    return self.reply(200,{'status':'saved'})
+                if self.path=='/tasks': return self.reply(201,{'id':hub.add_task(d['agent'],d['description'],d.get('priority',2))})
                 self.reply(404,{'error':'Not found'})
             except (ValueError,KeyError,TypeError,AttributeError,sqlite3.IntegrityError):
                 self.reply(400,{'error':'Invalid request'})
