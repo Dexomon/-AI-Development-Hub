@@ -37,8 +37,14 @@ def handler_for(hub):
                 length=int(self.headers.get('Content-Length','0'))
                 if not 0<length<=65536: return self.reply(400,{'error':'Invalid length'})
                 d=json.loads(self.rfile.read(length))
-                if self.path=='/agents': return self.reply(201,{'id':hub.add_agent(d['name'],d['provider'],d.get('context',''))})
+                if self.path=='/agents': return self.reply(201,{'id':hub.add_agent(d['name'],d['provider'],d.get('context',''),d.get('number',1))})
                 if self.path=='/sessions/renew': return self.reply(200,hub.renew(d['agent'],d.get('reason','context')))
+                if self.path=='/sessions/link':
+                    hub.link_session(d['agent'],d['number'],d['url'])
+                    return self.reply(200,{'status':'linked'})
+                if self.path=='/agents/context':
+                    hub.update_context(d['agent'],d['context'])
+                    return self.reply(200,{'status':'saved'})
                 if self.path=='/tasks': return self.reply(201,{'id':hub.add_task(d['agent'],d['description'])})
                 self.reply(404,{'error':'Not found'})
             except (ValueError,KeyError,TypeError,AttributeError,sqlite3.IntegrityError):
