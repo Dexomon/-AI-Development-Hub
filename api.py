@@ -22,7 +22,7 @@ def handler_for(hub):
                 self.end_headers()
                 return self.wfile.write(body)
             if self.path=='/health': return self.reply(200,{'status':'ok'})
-            queries={'/agents':'SELECT id,name,provider FROM agents','/sessions':'SELECT sessions.*,agents.name FROM sessions JOIN agents ON agents.id=sessions.agent ORDER BY agent,number DESC','/tasks':'SELECT * FROM tasks'}
+            queries={'/projects':'SELECT * FROM projects','/agents':'SELECT id,name,provider,project FROM agents','/sessions':'SELECT sessions.*,agents.name FROM sessions JOIN agents ON agents.id=sessions.agent ORDER BY agent,number DESC','/tasks':'SELECT * FROM tasks'}
             if self.path in queries:
                 with sqlite3.connect(hub.path) as db:
                     db.row_factory=sqlite3.Row
@@ -37,7 +37,8 @@ def handler_for(hub):
                 length=int(self.headers.get('Content-Length','0'))
                 if not 0<length<=65536: return self.reply(400,{'error':'Invalid length'})
                 d=json.loads(self.rfile.read(length))
-                if self.path=='/agents': return self.reply(201,{'id':hub.add_agent(d['name'],d['provider'],d.get('context',''),d.get('number',1))})
+                if self.path=='/projects': return self.reply(201,{'id':hub.add_project(d['name'])})
+                if self.path=='/agents': return self.reply(201,{'id':hub.add_agent(d['name'],d['provider'],d.get('context',''),d.get('number',1),d.get('project',1))})
                 if self.path=='/sessions/renew': return self.reply(200,hub.renew(d['agent'],d.get('reason','context')))
                 if self.path=='/sessions/link':
                     hub.link_session(d['agent'],d['number'],d['url'])
