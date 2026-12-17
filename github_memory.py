@@ -46,3 +46,16 @@ class GitHubMemory:
                 'commits':[{'sha':c['sha'],'message':c['commit']['message'],'url':c['html_url']} for c in commits],
                 'pulls':[{'number':p['number'],'title':p['title'],'url':p['html_url']} for p in pulls],
                 'limits':{'commits':10,'pulls':20,'file_chars':24000}}
+
+    def agent_snapshot(self,role):
+        if role not in ('A','B','C','D'): raise ValueError('Invalid role')
+        report=self.snapshot()
+        path='docs/team/tasks/PROGRAMADOR_'+role+'.md'
+        try:
+            data=self.get('contents/'+quote(path,safe='/'),{'ref':report['head']})
+            content=base64.b64decode(data['content']).decode('utf-8')
+            report['instructions']={'path':path,'text':content[:48000],'truncated':len(content)>48000,'sha':data['sha']}
+        except (ValueError,KeyError) as e:
+            report['instructions']={'path':path,'error':str(e)}
+        report['role']=role
+        return report
