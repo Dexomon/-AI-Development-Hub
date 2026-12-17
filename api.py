@@ -1,4 +1,4 @@
-import json, sqlite3
+import json, sqlite3, os, hmac, base64
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from hub import Hub
@@ -10,14 +10,32 @@ from providers import capabilities, prepare_dispatch
 
 def handler_for(hub):
     class Handler(BaseHTTPRequestHandler):
+        def authorized(self):
+            allowed=os.environ.get('HUB_ALLOWED_HOSTS','127.0.0.1:8000,localhost:8000').split(',')
+            if self.headers.get('Host') not in allowed:
+                self.reply(403,{'error':'Host rejected'})
+                return False
+            password=os.environ.get('HUB_PASSWORD')
+            if password:
+                expected='Basic '+base64.b64encode(('hub:'+password).encode()).decode()
+                if not hmac.compare_digest(self.headers.get('Authorization','').encode(),expected.encode()):
+                    self.send_response(401)
+                    self.send_header('WWW-Authenticate','Basic realm="AI Hub"')
+                    self.send_header('Cache-Control','no-store')
+                    self.send_header('Content-Length','0')
+                    self.end_headers()
+                    return False
+            return True
         def reply(self,status,data):
             body=json.dumps(data,ensure_ascii=False).encode()
             self.send_response(status)
+            self.send_header('Cache-Control','no-store')
             self.send_header('Content-Type','application/json; charset=utf-8')
             self.send_header('Content-Length',str(len(body)))
             self.end_headers()
             self.wfile.write(body)
         def do_GET(self):
+            if not self.authorized(): return
             if self.path=='/':
                 body=Path(__file__).with_name('index.html').read_bytes()
                 self.send_response(200)
@@ -36,6 +54,7 @@ def handler_for(hub):
                     return self.reply(200,[dict(r) for r in db.execute(queries[self.path])])
             self.reply(404,{'error':'Not found'})
         def do_POST(self):
+            if not self.authorized(): return
             origin=self.headers.get('Origin')
             host=self.headers.get('Host')
             if (origin and origin not in ('http://'+str(host),'https://'+str(host))) or self.headers.get_content_type()!='application/json':
