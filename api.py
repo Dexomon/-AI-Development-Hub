@@ -55,6 +55,7 @@ def handler_for(hub):
                     hub.update_context(d['agent'],d['context'])
                     return self.reply(200,{'status':'saved'})
                 if self.path=='/messages': return self.reply(201,{'id':hub.send_message(d['sender'],d['recipient'],d['body'])})
+                if self.path=='/github/agent': return self.reply(200,GitHubMemory(d['repo'],d.get('ref','coordination/edran')).agent_snapshot(d['role']))
                 if self.path=='/github/snapshot': return self.reply(200,GitHubMemory(d['repo'],d.get('ref','coordination/edran')).snapshot())
                 if self.path=='/dispatch': return self.reply(200,prepare_dispatch(hub.continuity(d['agent'])))
                 if self.path=='/continuity': return self.reply(200,hub.continuity(d['agent']))
