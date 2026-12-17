@@ -8,12 +8,17 @@ class Hub:
         self.path=path
         with closing(sqlite3.connect(path)) as db, db:
             db.executescript('''CREATE TABLE IF NOT EXISTS agents(id INTEGER PRIMARY KEY, name TEXT NOT NULL, provider TEXT NOT NULL, context TEXT NOT NULL); CREATE TABLE IF NOT EXISTS sessions(agent INTEGER NOT NULL REFERENCES agents(id), number INTEGER NOT NULL, status TEXT NOT NULL, PRIMARY KEY(agent,number)); CREATE TABLE IF NOT EXISTS tasks(id INTEGER PRIMARY KEY, agent INTEGER REFERENCES agents(id), description TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending');''')
+            db.execute('CREATE TABLE IF NOT EXISTS projects(id INTEGER PRIMARY KEY,name TEXT NOT NULL UNIQUE)')
+            db.execute("INSERT OR IGNORE INTO projects(id,name) VALUES(1,'Default')")
+            if 'project' not in [row[1] for row in db.execute('PRAGMA table_info(agents)')]:
+                db.execute('ALTER TABLE agents ADD COLUMN project INTEGER NOT NULL DEFAULT 1 REFERENCES projects(id)')
             if 'url' not in [row[1] for row in db.execute('PRAGMA table_info(sessions)')]:
                 db.execute('ALTER TABLE sessions ADD COLUMN url TEXT')
-    def add_agent(self,name,provider,context='',number=1):
+    def add_agent(self,name,provider,context='',number=1,project=1):
         if provider not in PROVIDERS or not name.strip() or type(number) is not int or not 1<=number<=1000000: raise ValueError('Invalid agent')
         with closing(sqlite3.connect(self.path)) as db, db:
-            aid=db.execute('INSERT INTO agents(name,provider,context) VALUES(?,?,?)',(name,provider,context)).lastrowid
+            db.execute('PRAGMA foreign_keys=ON')
+            aid=db.execute('INSERT INTO agents(name,provider,context,project) VALUES(?,?,?,?)',(name,provider,context,project)).lastrowid
             db.execute('INSERT INTO sessions(agent,number,status) VALUES(?,?,?)',(aid,number,'draft'))
             return aid
     def renew(self,aid,reason='context'):
@@ -47,3 +52,7 @@ class Hub:
         if not isinstance(context,str): raise ValueError('Invalid context')
         with closing(sqlite3.connect(self.path)) as db, db:
             if not db.execute('UPDATE agents SET context=? WHERE id=?',(context,aid)).rowcount: raise ValueError('Unknown agent')
+    def add_project(self,name):
+        if not isinstance(name,str) or not name.strip(): raise ValueError('Invalid project')
+        with closing(sqlite3.connect(self.path)) as db, db:
+            return db.execute('INSERT INTO projects(name) VALUES(?)',(name.strip(),)).lastrowid
