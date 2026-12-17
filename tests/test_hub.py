@@ -26,3 +26,10 @@ class TestHub(unittest.TestCase):
     def test_invalid_link(self):
         for url in ['javascript:alert(1)','https://chatgpt.com.example.org/c/a','https://claude.ai/chat/a']:
             with self.assertRaises(ValueError): self.h.link_session(self.a,1,url)
+    def test_projects(self):
+        p=self.h.add_project('Edran')
+        a=self.h.add_agent('A','Claude',project=p)
+        self.assertEqual(self.h.renew(a)['number'],2)
+        import sqlite3
+        with sqlite3.connect(self.h.path) as db:
+            self.assertEqual(db.execute('SELECT project FROM agents WHERE id=?',(a,)).fetchone()[0],p)
