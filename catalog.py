@@ -18,3 +18,23 @@ def list_chats(path):
         db.execute('CREATE TABLE IF NOT EXISTS catalog(id INTEGER PRIMARY KEY,provider TEXT NOT NULL,title TEXT NOT NULL,url TEXT NOT NULL,UNIQUE(provider,url))')
         db.row_factory=sqlite3.Row
         return [dict(row,display_title=PREFIXES[row['provider']]+' - '+row['title']) for row in db.execute('SELECT * FROM catalog ORDER BY provider,title COLLATE NOCASE')]
+
+def associate_chat(hub,catalog_id,agent,number):
+    with closing(sqlite3.connect(hub.path)) as db:
+        row=db.execute('SELECT provider,url FROM catalog WHERE id=?',(catalog_id,)).fetchone()
+        owner=db.execute('SELECT provider FROM agents WHERE id=?',(agent,)).fetchone()
+    if not row or not owner or row[0]!=owner[0]:
+        raise ValueError('Provider mismatch or unknown conversation')
+    hub.link_session(agent,number,row[1])
+
+def import_links(path,provider,rows):
+    if provider not in PREFIXES or not isinstance(rows,list) or len(rows)>100:
+        raise ValueError('Invalid batch')
+    processed=skipped=0
+    for row in rows:
+        try:
+            save_chat(path,provider,row['title'],row['url'])
+            processed+=1
+        except (ValueError,KeyError,TypeError,AttributeError):
+            skipped+=1
+    return {'processed':processed,'skipped':skipped}
