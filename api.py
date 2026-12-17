@@ -2,6 +2,7 @@ import json, sqlite3
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from hub import Hub
+from catalog import save_chat, list_chats
 from providers import capabilities, prepare_dispatch
 
 def handler_for(hub):
@@ -23,6 +24,7 @@ def handler_for(hub):
                 self.end_headers()
                 return self.wfile.write(body)
             if self.path=='/providers': return self.reply(200,capabilities())
+            if self.path=='/catalog': return self.reply(200,list_chats(hub.path))
             if self.path=='/health': return self.reply(200,{'status':'ok'})
             queries={'/messages':'SELECT messages.*,s.name AS sender_name,r.name AS recipient_name FROM messages JOIN agents s ON s.id=sender JOIN agents r ON r.id=recipient ORDER BY messages.id DESC','/projects':'SELECT * FROM projects','/agents':'SELECT id,name,provider,project FROM agents','/sessions':'SELECT sessions.*,agents.name FROM sessions JOIN agents ON agents.id=sessions.agent ORDER BY agent,number DESC','/tasks':'SELECT * FROM tasks'}
             if self.path in queries:
@@ -39,6 +41,9 @@ def handler_for(hub):
                 length=int(self.headers.get('Content-Length','0'))
                 if not 0<length<=65536: return self.reply(400,{'error':'Invalid length'})
                 d=json.loads(self.rfile.read(length))
+                if self.path=='/catalog':
+                    save_chat(hub.path,d['provider'],d['title'],d['url'])
+                    return self.reply(201,{'status':'saved'})
                 if self.path=='/projects': return self.reply(201,{'id':hub.add_project(d['name'])})
                 if self.path=='/agents': return self.reply(201,{'id':hub.add_agent(d['name'],d['provider'],d.get('context',''),d.get('number',1),d.get('project',1))})
                 if self.path=='/sessions/renew': return self.reply(200,hub.renew(d['agent'],d.get('reason','context')))
