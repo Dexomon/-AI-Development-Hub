@@ -1,0 +1,49 @@
+import json, sqlite3
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from hub import Hub
+
+def handler_for(hub):
+    class Handler(BaseHTTPRequestHandler):
+        def reply(self,status,data):
+            body=json.dumps(data,ensure_ascii=False).encode()
+            self.send_response(status)
+            self.send_header('Content-Type','application/json; charset=utf-8')
+            self.send_header('Content-Length',str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        def do_GET(self):
+            if self.path=='/':
+                body=Path(__file__).with_name('index.html').read_bytes()
+                self.send_response(200)
+                self.send_header('Content-Type','text/html; charset=utf-8')
+                self.send_header('Content-Length',str(len(body)))
+                self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'")
+                self.end_headers()
+                return self.wfile.write(body)
+            if self.path=='/health': return self.reply(200,{'status':'ok'})
+            queries={'/agents':'SELECT id,name,provider FROM agents','/sessions':'SELECT sessions.*,agents.name FROM sessions JOIN agents ON agents.id=sessions.agent ORDER BY agent,number DESC','/tasks':'SELECT * FROM tasks'}
+            if self.path in queries:
+                with sqlite3.connect(hub.path) as db:
+                    db.row_factory=sqlite3.Row
+                    return self.reply(200,[dict(r) for r in db.execute(queries[self.path])])
+            self.reply(404,{'error':'Not found'})
+        def do_POST(self):
+            origin=self.headers.get('Origin')
+            host=self.headers.get('Host')
+            if (origin and origin not in ('http://'+str(host),'https://'+str(host))) or self.headers.get_content_type()!='application/json':
+                return self.reply(403,{'error':'Origin or content type rejected'})
+            try:
+                length=int(self.headers.get('Content-Length','0'))
+                if not 0<length<=65536: return self.reply(400,{'error':'Invalid length'})
+                d=json.loads(self.rfile.read(length))
+                if self.path=='/agents': return self.reply(201,{'id':hub.add_agent(d['name'],d['provider'],d.get('context',''))})
+                if self.path=='/sessions/renew': return self.reply(200,hub.renew(d['agent'],d.get('reason','context')))
+                if self.path=='/tasks': return self.reply(201,{'id':hub.add_task(d['agent'],d['description'])})
+                self.reply(404,{'error':'Not found'})
+            except (ValueError,KeyError,TypeError,AttributeError,sqlite3.IntegrityError):
+                self.reply(400,{'error':'Invalid request'})
+    return Handler
+
+if __name__=='__main__':
+    ThreadingHTTPServer(('127.0.0.1',8000),handler_for(Hub('hub.db'))).serve_forever()
