@@ -82,3 +82,19 @@ class Hub:
             rows=db.execute('SELECT id,project FROM agents WHERE id IN (?,?)',(sender,recipient)).fetchall()
             if sender==recipient or len(rows)!=2 or rows[0][1]!=rows[1][1]: raise ValueError('Agents must share project')
             return db.execute('INSERT INTO messages(project,sender,recipient,body) VALUES(?,?,?,?)',(rows[0][1],sender,recipient,body)).lastrowid
+
+    def setup_edran(self):
+        roles={'A':'ChatGPT','B':'ChatGPT','C':'Codex','D':'ChatGPT'}
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            db.execute("INSERT OR IGNORE INTO projects(name) VALUES('Edran')")
+            project=db.execute("SELECT id FROM projects WHERE name='Edran'").fetchone()[0]
+            created=[]
+            for role,provider in roles.items():
+                name='Programador '+role
+                if db.execute('SELECT id FROM agents WHERE project=? AND name=?',(project,name)).fetchone():
+                    continue
+                aid=db.execute('INSERT INTO agents(name,provider,context,project) VALUES(?,?,?,?)',(name,provider,'Consult current GitHub coordination before work.',project)).lastrowid
+                db.execute("INSERT INTO sessions(agent,number,status) VALUES(?,1,'draft')",(aid,))
+                created.append(name)
+            return {'project':project,'created':created}
