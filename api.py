@@ -2,6 +2,7 @@ import json, sqlite3
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from hub import Hub
+from memory_store import MemoryStore
 from codex_bridge import prepare_codex_task
 from github_memory import GitHubMemory
 from catalog import save_chat, list_chats
@@ -62,6 +63,9 @@ def handler_for(hub):
                     hub.update_context(d['agent'],d['context'])
                     return self.reply(200,{'status':'saved'})
                 if self.path=='/messages': return self.reply(201,{'id':hub.send_message(d['sender'],d['recipient'],d['body'])})
+                if self.path=='/github/sync': return self.reply(200,MemoryStore(hub.path).sync(d['repo'],d['ref']))
+                if self.path=='/github/history': return self.reply(200,MemoryStore(hub.path).history(d['repo'],d['ref']))
+                if self.path=='/github/load': return self.reply(200,MemoryStore(hub.path).load(d['id']))
                 if self.path=='/github/agent': return self.reply(200,GitHubMemory(d['repo'],d.get('ref','coordination/edran')).agent_snapshot(d['role']))
                 if self.path=='/github/snapshot': return self.reply(200,GitHubMemory(d['repo'],d.get('ref','coordination/edran')).snapshot())
                 if self.path=='/codex/prepare': return self.reply(200,prepare_codex_task(d['repo'],d['ref'],d['objective']))
