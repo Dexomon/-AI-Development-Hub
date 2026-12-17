@@ -2,6 +2,7 @@ import json, sqlite3, os, hmac, base64
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from hub import Hub
+from connections import Connections
 from memory_store import MemoryStore
 from codex_bridge import prepare_codex_task
 from github_memory import GitHubMemory
@@ -44,6 +45,7 @@ def handler_for(hub):
                 self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'")
                 self.end_headers()
                 return self.wfile.write(body)
+            if self.path=='/connections': return self.reply(200,Connections(hub.path).list())
             if self.path=='/providers': return self.reply(200,capabilities())
             if self.path=='/catalog': return self.reply(200,list_chats(hub.path))
             if self.path=='/health': return self.reply(200,{'status':'ok'})
@@ -63,6 +65,9 @@ def handler_for(hub):
                 length=int(self.headers.get('Content-Length','0'))
                 if not 0<length<=65536: return self.reply(400,{'error':'Invalid length'})
                 d=json.loads(self.rfile.read(length))
+                if self.path=='/connections/preferences':
+                    Connections(hub.path).set_enabled(d['provider'],d['enabled'])
+                    return self.reply(200,{'status':'saved'})
                 if self.path=='/catalog':
                     save_chat(hub.path,d['provider'],d['title'],d['url'])
                     return self.reply(201,{'status':'saved'})
