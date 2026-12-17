@@ -40,3 +40,9 @@ class TestHub(unittest.TestCase):
         self.assertEqual(self.h.continuity(self.a)['tasks'][0]['priority'],1)
         self.h.set_task_status(t,'done')
         self.assertEqual(self.h.continuity(self.a)['tasks'],[])
+    def test_messages(self):
+        b=self.h.add_agent('B','Claude')
+        self.assertGreater(self.h.send_message(self.a,b,'hello'),0)
+        p=self.h.add_project('Other')
+        c=self.h.add_agent('C','Gemini',project=p)
+        with self.assertRaises(ValueError): self.h.send_message(self.a,c,'no')
