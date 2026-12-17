@@ -12,6 +12,9 @@ class Hub:
             db.execute("INSERT OR IGNORE INTO projects(id,name) VALUES(1,'Default')")
             if 'project' not in [row[1] for row in db.execute('PRAGMA table_info(agents)')]:
                 db.execute('ALTER TABLE agents ADD COLUMN project INTEGER NOT NULL DEFAULT 1 REFERENCES projects(id)')
+            db.execute('CREATE TABLE IF NOT EXISTS context_history(id INTEGER PRIMARY KEY, agent INTEGER NOT NULL REFERENCES agents(id), context TEXT NOT NULL, created TEXT DEFAULT CURRENT_TIMESTAMP)')
+            if 'priority' not in [row[1] for row in db.execute('PRAGMA table_info(tasks)')]:
+                db.execute('ALTER TABLE tasks ADD COLUMN priority INTEGER NOT NULL DEFAULT 2')
             if 'url' not in [row[1] for row in db.execute('PRAGMA table_info(sessions)')]:
                 db.execute('ALTER TABLE sessions ADD COLUMN url TEXT')
     def add_agent(self,name,provider,context='',number=1,project=1):
@@ -34,10 +37,11 @@ class Hub:
             db.execute("UPDATE sessions SET status='archived' WHERE agent=?",(aid,))
             db.execute('INSERT INTO sessions(agent,number,status) VALUES(?,?,?)',(aid,n+1,'draft'))
             return {'status':'draft','number':n+1,'title':f'{agent[0]} — Chat {n+1}','context':agent[2],'url':PROVIDERS[agent[1]]}
-    def add_task(self,aid,description):
+    def add_task(self,aid,description,priority=2):
+        if not isinstance(description,str) or not description.strip() or type(priority) is not int or priority not in (1,2,3): raise ValueError('Invalid task')
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute('PRAGMA foreign_keys=ON')
-            return db.execute('INSERT INTO tasks(agent,description) VALUES(?,?)',(aid,description)).lastrowid
+            return db.execute('INSERT INTO tasks(agent,description,priority) VALUES(?,?,?)',(aid,description,priority)).lastrowid
     def link_session(self,aid,number,url):
         allowed={'ChatGPT':{'chatgpt.com'},'Codex':{'chatgpt.com'},'Claude':{'claude.ai'},'Claude Code':{'claude.ai'},'Gemini':{'gemini.google.com'},'Antigravity':{'antigravity.google'}}
         with closing(sqlite3.connect(self.path)) as db, db:
@@ -51,8 +55,23 @@ class Hub:
     def update_context(self,aid,context):
         if not isinstance(context,str): raise ValueError('Invalid context')
         with closing(sqlite3.connect(self.path)) as db, db:
-            if not db.execute('UPDATE agents SET context=? WHERE id=?',(context,aid)).rowcount: raise ValueError('Unknown agent')
+            db.execute('BEGIN IMMEDIATE')
+            old=db.execute('SELECT context FROM agents WHERE id=?',(aid,)).fetchone()
+            if not old: raise ValueError('Unknown agent')
+            db.execute('INSERT INTO context_history(agent,context) VALUES(?,?)',(aid,old[0]))
+            db.execute('UPDATE agents SET context=? WHERE id=?',(context,aid))
     def add_project(self,name):
         if not isinstance(name,str) or not name.strip(): raise ValueError('Invalid project')
         with closing(sqlite3.connect(self.path)) as db, db:
             return db.execute('INSERT INTO projects(name) VALUES(?)',(name.strip(),)).lastrowid
+    def set_task_status(self,tid,status):
+        if status not in ('pending','running','blocked','done'): raise ValueError('Invalid status')
+        with closing(sqlite3.connect(self.path)) as db, db:
+            if not db.execute('UPDATE tasks SET status=? WHERE id=?',(status,tid)).rowcount: raise ValueError('Unknown task')
+    def continuity(self,aid):
+        with closing(sqlite3.connect(self.path)) as db:
+            a=db.execute('SELECT name,provider,context,project FROM agents WHERE id=?',(aid,)).fetchone()
+            if not a: raise ValueError('Unknown agent')
+            project=db.execute('SELECT name FROM projects WHERE id=?',(a[3],)).fetchone()[0]
+            tasks=db.execute("SELECT description,status,priority FROM tasks WHERE agent=? AND status!='done' ORDER BY priority,id",(aid,)).fetchall()
+            return {'name':a[0],'provider':a[1],'project':project,'context':a[2],'tasks':[{'description':t[0],'status':t[1],'priority':t[2]} for t in tasks]}
