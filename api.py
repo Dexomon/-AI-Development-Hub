@@ -11,7 +11,7 @@ from providers import capabilities, prepare_dispatch
 def handler_for(hub):
     class Handler(BaseHTTPRequestHandler):
         def authorized(self):
-            allowed=os.environ.get('HUB_ALLOWED_HOSTS','127.0.0.1:8000,localhost:8000').split(',')
+            allowed=os.environ.get('HUB_ALLOWED_HOSTS',f'127.0.0.1:{self.server.server_port},localhost:{self.server.server_port}').split(',')
             if self.headers.get('Host') not in allowed:
                 self.reply(403,{'error':'Host rejected'})
                 return False
