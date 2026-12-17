@@ -98,3 +98,23 @@ class Hub:
                 db.execute("INSERT INTO sessions(agent,number,status) VALUES(?,1,'draft')",(aid,))
                 created.append(name)
             return {'project':project,'created':created}
+
+    def work_queue(self,project):
+        """Read-only recommendations, not a claim or execution of work."""
+        with closing(sqlite3.connect(self.path)) as db:
+            db.row_factory=sqlite3.Row
+            if not db.execute('SELECT 1 FROM projects WHERE id=?',(project,)).fetchone():
+                raise ValueError('Unknown project')
+            rows=db.execute("""SELECT a.id,a.name,a.provider,
+                (SELECT status FROM sessions WHERE agent=a.id ORDER BY number DESC LIMIT 1) AS session_status,
+                (SELECT COUNT(*) FROM tasks WHERE agent=a.id AND status='running') AS running,
+                (SELECT COUNT(*) FROM tasks WHERE agent=a.id AND status='blocked') AS blocked
+                FROM agents a WHERE a.project=? ORDER BY a.id""",(project,)).fetchall()
+            result=[]
+            for row in rows:
+                a=dict(row)
+                task=db.execute("SELECT id,description,priority FROM tasks WHERE agent=? AND status='pending' ORDER BY priority,id LIMIT 1",(a['id'],)).fetchone()
+                a['next_task']=dict(task) if task else None
+                a['state']='waiting_quota' if a['session_status']=='waiting' else 'running' if a['running'] else 'review_required' if a['blocked'] else 'ready_for_review' if task else 'idle'
+                result.append(a)
+            return result
