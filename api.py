@@ -4,6 +4,7 @@ from pathlib import Path
 from hub import Hub
 from connections import Connections
 from devices import Devices
+from jobs import Jobs
 from memory_store import MemoryStore
 from codex_bridge import prepare_codex_task
 from github_memory import GitHubMemory
@@ -46,6 +47,7 @@ def handler_for(hub):
                 self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'")
                 self.end_headers()
                 return self.wfile.write(body)
+            if self.path=='/jobs': return self.reply(200,Jobs(hub.path).list())
             if self.path=='/devices': return self.reply(200,Devices(hub.path).list())
             if self.path=='/connections': return self.reply(200,Connections(hub.path).list())
             if self.path=='/providers': return self.reply(200,capabilities())
@@ -67,6 +69,10 @@ def handler_for(hub):
                 length=int(self.headers.get('Content-Length','0'))
                 if not 0<length<=65536: return self.reply(400,{'error':'Invalid length'})
                 d=json.loads(self.rfile.read(length))
+                if self.path=='/jobs/propose': return self.reply(201,{'id':Jobs(hub.path).propose(d['task'],d['device'],d['objective'])})
+                if self.path=='/jobs/cancel':
+                    Jobs(hub.path).cancel(d['id'])
+                    return self.reply(200,{'status':'cancelled'})
                 if self.path=='/devices/enroll': return self.reply(201,Devices(hub.path).enroll(d['name']))
                 if self.path=='/devices/heartbeat': return self.reply(200,Devices(hub.path).heartbeat(d['id'],d['token']))
                 if self.path=='/devices/revoke':
