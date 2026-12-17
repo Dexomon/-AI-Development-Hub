@@ -22,7 +22,7 @@ def handler_for(hub):
                 self.end_headers()
                 return self.wfile.write(body)
             if self.path=='/health': return self.reply(200,{'status':'ok'})
-            queries={'/projects':'SELECT * FROM projects','/agents':'SELECT id,name,provider,project FROM agents','/sessions':'SELECT sessions.*,agents.name FROM sessions JOIN agents ON agents.id=sessions.agent ORDER BY agent,number DESC','/tasks':'SELECT * FROM tasks'}
+            queries={'/messages':'SELECT messages.*,s.name AS sender_name,r.name AS recipient_name FROM messages JOIN agents s ON s.id=sender JOIN agents r ON r.id=recipient ORDER BY messages.id DESC','/projects':'SELECT * FROM projects','/agents':'SELECT id,name,provider,project FROM agents','/sessions':'SELECT sessions.*,agents.name FROM sessions JOIN agents ON agents.id=sessions.agent ORDER BY agent,number DESC','/tasks':'SELECT * FROM tasks'}
             if self.path in queries:
                 with sqlite3.connect(hub.path) as db:
                     db.row_factory=sqlite3.Row
@@ -46,6 +46,7 @@ def handler_for(hub):
                 if self.path=='/agents/context':
                     hub.update_context(d['agent'],d['context'])
                     return self.reply(200,{'status':'saved'})
+                if self.path=='/messages': return self.reply(201,{'id':hub.send_message(d['sender'],d['recipient'],d['body'])})
                 if self.path=='/continuity': return self.reply(200,hub.continuity(d['agent']))
                 if self.path=='/tasks/status':
                     hub.set_task_status(d['id'],d['status'])
