@@ -28,7 +28,7 @@ def handler_for(hub):
             if self.path=='/providers': return self.reply(200,capabilities())
             if self.path=='/catalog': return self.reply(200,list_chats(hub.path))
             if self.path=='/health': return self.reply(200,{'status':'ok'})
-            queries={'/messages':'SELECT messages.*,s.name AS sender_name,r.name AS recipient_name FROM messages JOIN agents s ON s.id=sender JOIN agents r ON r.id=recipient ORDER BY messages.id DESC','/projects':'SELECT * FROM projects','/agents':'SELECT id,name,provider,project FROM agents','/sessions':'SELECT sessions.*,agents.name FROM sessions JOIN agents ON agents.id=sessions.agent ORDER BY agent,number DESC','/tasks':'SELECT * FROM tasks'}
+            queries={'/reservations':'SELECT file_reservations.*,agents.name FROM file_reservations JOIN agents ON agents.id=agent','/messages':'SELECT messages.*,s.name AS sender_name,r.name AS recipient_name FROM messages JOIN agents s ON s.id=sender JOIN agents r ON r.id=recipient ORDER BY messages.id DESC','/projects':'SELECT * FROM projects','/agents':'SELECT id,name,provider,project FROM agents','/sessions':'SELECT sessions.*,agents.name FROM sessions JOIN agents ON agents.id=sessions.agent ORDER BY agent,number DESC','/tasks':'SELECT * FROM tasks'}
             if self.path in queries:
                 with sqlite3.connect(hub.path) as db:
                     db.row_factory=sqlite3.Row
@@ -46,6 +46,10 @@ def handler_for(hub):
                 if self.path=='/catalog':
                     save_chat(hub.path,d['provider'],d['title'],d['url'])
                     return self.reply(201,{'status':'saved'})
+                if self.path=='/reservations': return self.reply(200,hub.reserve_path(d['agent'],d['path']))
+                if self.path=='/reservations/release':
+                    hub.release_path(d['agent'],d['path'])
+                    return self.reply(200,{'status':'released'})
                 if self.path=='/queue': return self.reply(200,hub.work_queue(d['project']))
                 if self.path=='/projects/edran': return self.reply(200,hub.setup_edran())
                 if self.path=='/projects': return self.reply(201,{'id':hub.add_project(d['name'])})
