@@ -33,3 +33,10 @@ class TestHub(unittest.TestCase):
         import sqlite3
         with sqlite3.connect(self.h.path) as db:
             self.assertEqual(db.execute('SELECT project FROM agents WHERE id=?',(a,)).fetchone()[0],p)
+    def test_continuity_tasks(self):
+        t=self.h.add_task(self.a,'pending task',1)
+        self.h.update_context(self.a,'updated')
+        self.assertEqual(self.h.continuity(self.a)['context'],'updated')
+        self.assertEqual(self.h.continuity(self.a)['tasks'][0]['priority'],1)
+        self.h.set_task_status(t,'done')
+        self.assertEqual(self.h.continuity(self.a)['tasks'],[])
