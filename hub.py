@@ -8,6 +8,7 @@ class Hub:
         self.path=path
         with closing(sqlite3.connect(path)) as db, db:
             db.executescript('''CREATE TABLE IF NOT EXISTS agents(id INTEGER PRIMARY KEY, name TEXT NOT NULL, provider TEXT NOT NULL, context TEXT NOT NULL); CREATE TABLE IF NOT EXISTS sessions(agent INTEGER NOT NULL REFERENCES agents(id), number INTEGER NOT NULL, status TEXT NOT NULL, PRIMARY KEY(agent,number)); CREATE TABLE IF NOT EXISTS tasks(id INTEGER PRIMARY KEY, agent INTEGER REFERENCES agents(id), description TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending');''')
+            db.execute('CREATE TABLE IF NOT EXISTS task_dependencies(task INTEGER NOT NULL REFERENCES tasks(id), prerequisite INTEGER NOT NULL REFERENCES tasks(id), PRIMARY KEY(task,prerequisite))')
             db.execute('CREATE TABLE IF NOT EXISTS projects(id INTEGER PRIMARY KEY,name TEXT NOT NULL UNIQUE)')
             db.execute("INSERT OR IGNORE INTO projects(id,name) VALUES(1,'Default')")
             if 'project' not in [row[1] for row in db.execute('PRAGMA table_info(agents)')]:
@@ -113,8 +114,21 @@ class Hub:
             result=[]
             for row in rows:
                 a=dict(row)
-                task=db.execute("SELECT id,description,priority FROM tasks WHERE agent=? AND status='pending' ORDER BY priority,id LIMIT 1",(a['id'],)).fetchone()
+                task=db.execute("SELECT id,description,priority FROM tasks WHERE agent=? AND status='pending' AND NOT EXISTS (SELECT 1 FROM task_dependencies d JOIN tasks p ON p.id=d.prerequisite WHERE d.task=tasks.id AND p.status!='done') ORDER BY priority,id LIMIT 1",(a['id'],)).fetchone()
                 a['next_task']=dict(task) if task else None
                 a['state']='waiting_quota' if a['session_status']=='waiting' else 'running' if a['running'] else 'review_required' if a['blocked'] else 'ready_for_review' if task else 'idle'
                 result.append(a)
             return result
+
+    def add_dependency(self,task,prerequisite):
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            rows=db.execute('SELECT t.id,a.project FROM tasks t JOIN agents a ON a.id=t.agent WHERE t.id IN (?,?)',(task,prerequisite)).fetchall()
+            if task==prerequisite or len(rows)!=2 or rows[0][1]!=rows[1][1]:
+                raise ValueError('Invalid dependency')
+            cycle=db.execute("""WITH RECURSIVE chain(id) AS (
+                SELECT prerequisite FROM task_dependencies WHERE task=?
+                UNION SELECT d.prerequisite FROM task_dependencies d JOIN chain c ON d.task=c.id
+                ) SELECT 1 FROM chain WHERE id=?""",(prerequisite,task)).fetchone()
+            if cycle: raise ValueError('Dependency cycle')
+            db.execute('INSERT OR IGNORE INTO task_dependencies VALUES(?,?)',(task,prerequisite))
