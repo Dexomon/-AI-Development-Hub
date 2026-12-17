@@ -13,6 +13,7 @@ class Hub:
             if 'project' not in [row[1] for row in db.execute('PRAGMA table_info(agents)')]:
                 db.execute('ALTER TABLE agents ADD COLUMN project INTEGER NOT NULL DEFAULT 1 REFERENCES projects(id)')
             db.execute('CREATE TABLE IF NOT EXISTS context_history(id INTEGER PRIMARY KEY, agent INTEGER NOT NULL REFERENCES agents(id), context TEXT NOT NULL, created TEXT DEFAULT CURRENT_TIMESTAMP)')
+            db.execute('CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY, project INTEGER NOT NULL REFERENCES projects(id), sender INTEGER NOT NULL REFERENCES agents(id), recipient INTEGER NOT NULL REFERENCES agents(id), body TEXT NOT NULL, created TEXT DEFAULT CURRENT_TIMESTAMP)')
             if 'priority' not in [row[1] for row in db.execute('PRAGMA table_info(tasks)')]:
                 db.execute('ALTER TABLE tasks ADD COLUMN priority INTEGER NOT NULL DEFAULT 2')
             if 'url' not in [row[1] for row in db.execute('PRAGMA table_info(sessions)')]:
@@ -75,3 +76,9 @@ class Hub:
             project=db.execute('SELECT name FROM projects WHERE id=?',(a[3],)).fetchone()[0]
             tasks=db.execute("SELECT description,status,priority FROM tasks WHERE agent=? AND status!='done' ORDER BY priority,id",(aid,)).fetchall()
             return {'name':a[0],'provider':a[1],'project':project,'context':a[2],'tasks':[{'description':t[0],'status':t[1],'priority':t[2]} for t in tasks]}
+    def send_message(self,sender,recipient,body):
+        if not isinstance(body,str) or not body.strip(): raise ValueError('Invalid message')
+        with closing(sqlite3.connect(self.path)) as db, db:
+            rows=db.execute('SELECT id,project FROM agents WHERE id IN (?,?)',(sender,recipient)).fetchall()
+            if sender==recipient or len(rows)!=2 or rows[0][1]!=rows[1][1]: raise ValueError('Agents must share project')
+            return db.execute('INSERT INTO messages(project,sender,recipient,body) VALUES(?,?,?,?)',(rows[0][1],sender,recipient,body)).lastrowid
