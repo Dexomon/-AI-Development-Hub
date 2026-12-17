@@ -46,6 +46,7 @@ def handler_for(hub):
                 if self.path=='/catalog':
                     save_chat(hub.path,d['provider'],d['title'],d['url'])
                     return self.reply(201,{'status':'saved'})
+                if self.path=='/queue': return self.reply(200,hub.work_queue(d['project']))
                 if self.path=='/projects/edran': return self.reply(200,hub.setup_edran())
                 if self.path=='/projects': return self.reply(201,{'id':hub.add_project(d['name'])})
                 if self.path=='/agents': return self.reply(201,{'id':hub.add_agent(d['name'],d['provider'],d.get('context',''),d.get('number',1),d.get('project',1))})
