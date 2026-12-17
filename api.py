@@ -6,7 +6,7 @@ from connections import Connections
 from memory_store import MemoryStore
 from codex_bridge import prepare_codex_task
 from github_memory import GitHubMemory
-from catalog import save_chat, list_chats
+from catalog import save_chat, list_chats, associate_chat, import_links
 from providers import capabilities, prepare_dispatch
 
 def handler_for(hub):
@@ -68,6 +68,10 @@ def handler_for(hub):
                 if self.path=='/connections/preferences':
                     Connections(hub.path).set_enabled(d['provider'],d['enabled'])
                     return self.reply(200,{'status':'saved'})
+                if self.path=='/catalog/import': return self.reply(200,import_links(hub.path,d['provider'],d['rows']))
+                if self.path=='/catalog/associate':
+                    associate_chat(hub,d['catalog_id'],d['agent'],d['number'])
+                    return self.reply(200,{'status':'linked'})
                 if self.path=='/catalog':
                     save_chat(hub.path,d['provider'],d['title'],d['url'])
                     return self.reply(201,{'status':'saved'})
